@@ -16,6 +16,7 @@
 
 package org.springframework.web.servlet.resource;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -245,6 +247,54 @@ public class PathResourceResolverTests {
 		assertThat(resource.getFile()).isEqualTo(location.resolve("file.txt").toFile());
 	}
 
+	@Test
+	public void resolveResourceChecksExistsBeforeReadable() {
+		AtomicBoolean existsCalled = new AtomicBoolean();
+		AtomicBoolean canReadCalled = new AtomicBoolean();
+		File file = new File("/dev/my.txt") {
+			@Override
+			public boolean exists() {
+				existsCalled.set(true);
+				return false;
+			}
+			@Override
+			public boolean canRead() {
+				canReadCalled.set(true);
+				return false;
+			}
+		};
+		Resource location = new TestFileSystemResource("/dev/", file);
+		Resource actual = this.resolver.resolveResource(null, "my.txt", Collections.singletonList(location), null);
+
+		assertThat(actual).isNull();
+		assertThat(existsCalled).isTrue();
+		assertThat(canReadCalled).isFalse();
+	}
+
+	@Test
+	public void resolveResourceChecksReadableAfterExists() {
+		AtomicBoolean existsCalled = new AtomicBoolean();
+		AtomicBoolean canReadCalled = new AtomicBoolean();
+		File file = new File("/dev/my.txt") {
+			@Override
+			public boolean exists() {
+				existsCalled.set(true);
+				return true;
+			}
+			@Override
+			public boolean canRead() {
+				canReadCalled.set(true);
+				return false;
+			}
+		};
+		Resource location = new TestFileSystemResource("/dev/", file);
+		Resource actual = this.resolver.resolveResource(null, "my.txt", Collections.singletonList(location), null);
+
+		assertThat(actual).isNull();
+		assertThat(existsCalled).isTrue();
+		assertThat(canReadCalled).isTrue();
+	}
+
 	private Resource getResource(String filePath) {
 		return new ClassPathResource("test/" + filePath, getClass());
 	}
@@ -290,6 +340,24 @@ public class PathResourceResolverTests {
 		public Resource createRelative(String relativePath) {
 			this.relativePath = relativePath;
 			return this;
+		}
+	}
+
+
+	private static class TestFileSystemResource extends FileSystemResource {
+
+		private final File relativeFile;
+
+
+		public TestFileSystemResource(String path, File relativeFile) {
+			super(path);
+			this.relativeFile = relativeFile;
+		}
+
+
+		@Override
+		public Resource createRelative(String relativePath) {
+			return new FileSystemResource(this.relativeFile);
 		}
 	}
 

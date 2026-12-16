@@ -177,7 +177,7 @@ public class PathResourceResolver extends AbstractResourceResolver {
 
 	/**
 	 * Find the resource under the given location.
-	 * <p>The default implementation checks if there is a readable
+	 * <p>The default implementation checks if there is an existing and readable
 	 * {@code Resource} for the given path relative to the location.
 	 * @param resourcePath the path to the resource
 	 * @param location the location to check
@@ -186,7 +186,7 @@ public class PathResourceResolver extends AbstractResourceResolver {
 	@Nullable
 	protected Resource getResource(String resourcePath, Resource location) throws IOException {
 		Resource resource = location.createRelative(resourcePath);
-		if (resource.isReadable()) {
+		if (resource.exists() && resource.isReadable()) {
 			if (checkResource(resource, location)) {
 				return resource;
 			}

@@ -77,6 +77,30 @@ class PathResourceLookupFunctionTests {
 		assertThat(result.isPresent()).isFalse();
 	}
 
+	@Test  // CVE-2026-22745
+	void resourceThatDoesNotExistIsNotFound() {
+		File file = new File("/dev/my.txt") {
+			@Override
+			public boolean exists() {
+				return false;
+			}
+			@Override
+			public boolean canRead() {
+				return true;
+			}
+		};
+		Resource location = new FileSystemResource("/dev/") {
+			@Override
+			public Resource createRelative(String relativePath) {
+				return new FileSystemResource(file);
+			}
+		};
+		PathResourceLookupFunction function = new PathResourceLookupFunction("/resources/**", location);
+
+		Optional<Resource> result = function.apply(initRequest("GET", "/resources/my.txt"));
+		assertThat(result).isNotPresent();
+	}
+
 	@Test
 	void composeResourceLookupFunction() throws Exception {
 		ClassPathResource defaultResource = new ClassPathResource("response.txt", getClass());
