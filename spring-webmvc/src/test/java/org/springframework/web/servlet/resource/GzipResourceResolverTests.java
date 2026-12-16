@@ -98,7 +98,9 @@ public class GzipResourceResolverTests {
 		request.addHeader("Accept-Encoding", "x-gzip-unsupported");
 		this.resolver.resolveResource(request, file, this.locations);
 
-		Resource cached = this.cache.get(CachingResourceResolver.RESOLVED_RESOURCE_CACHE_KEY_PREFIX + file, Resource.class);
+		String cacheKey = CachingResourceResolver.RESOLVED_RESOURCE_CACHE_KEY_PREFIX +
+				Integer.toHexString(this.locations.hashCode()) + ":" + file;
+		Resource cached = this.cache.get(cacheKey, Resource.class);
 		assertThat(cached).isNotNull();
 		assertThat(cached).isNotInstanceOf(HttpResource.class);
 
