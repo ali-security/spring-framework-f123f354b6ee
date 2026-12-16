@@ -114,6 +114,18 @@ public class EvalTagTests extends AbstractTagTests {
 	}
 
 	@Test
+	public void printJavaScriptEscapedTemplateLiteralResult() throws Exception {
+		tag.setExpression("bean.jsTemplate()");
+		tag.setJavaScriptEscape(true);
+		int action = tag.doStartTag();
+		assertThat(action).isEqualTo(Tag.EVAL_BODY_INCLUDE);
+		action = tag.doEndTag();
+		assertThat(action).isEqualTo(Tag.EVAL_PAGE);
+		assertThat(((MockHttpServletResponse) context.getResponse()).getContentAsString())
+				.isEqualTo("\\u0060\\u0024{alert(1)}\\u0060");
+	}
+
+	@Test
 	public void setFormattedScopedAttributeResult() throws Exception {
 		tag.setExpression("bean.formattable");
 		tag.setVar("foo");
@@ -202,6 +214,10 @@ public class EvalTagTests extends AbstractTagTests {
 
 		public String js() {
 			return "function foo() { alert(\"hi\") }";
+		}
+
+		public String jsTemplate() {
+			return "`${alert(1)}`";
 		}
 
 		public Map<String, Object> getMap() {
