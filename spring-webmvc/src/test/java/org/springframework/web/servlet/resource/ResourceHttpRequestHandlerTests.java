@@ -17,6 +17,9 @@
 package org.springframework.web.servlet.resource;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +30,7 @@ import javax.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -46,6 +50,7 @@ import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.testfixture.servlet.MockHttpServletRequest;
 import org.springframework.web.testfixture.servlet.MockHttpServletResponse;
 import org.springframework.web.testfixture.servlet.MockServletContext;
+import org.springframework.web.util.ServletRequestPathUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -364,6 +369,51 @@ public class ResourceHttpRequestHandlerTests {
 		testInvalidPath("/../.." + secretPath, handler);
 		testInvalidPath("/%2E%2E/testsecret/secret.txt", handler);
 		testInvalidPath("/%2E%2E/testsecret/secret.txt", handler);
+	}
+
+	@Test
+	void shouldRejectTraversalRevealedByDecodingNonAsciiCharacters(@TempDir Path tempDir) throws Exception {
+		// U+012E and U+012F must not be truncated to '.' and '/' while decoding
+		// the path for the resolver, after it has passed validation.
+		Path location = Files.createDirectories(tempDir.resolve("static"));
+		Files.write(tempDir.resolve("secret.txt"), "secret".getBytes(StandardCharsets.UTF_8));
+
+		this.handler.setLocations(Collections.singletonList(new FileSystemResource(location.toString() + "/")));
+		this.handler.afterPropertiesSet();
+
+		for (String path : Arrays.asList(
+				"ĮĮįsecret%2Etxt",
+				"x/../%25C4%25AE%25C4%25AE%25C4%25AFsecret%25252Etxt",
+				"x/%2e%2e/%25C4%25AE%25C4%25AE%25C4%25AFsecret%25252Etxt")) {
+			this.request = new MockHttpServletRequest(new TestServletContext(), "GET", "/resources/" + path);
+			ServletRequestPathUtils.parseAndCache(this.request);
+			this.request.setAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE, path);
+			this.response = new MockHttpServletResponse();
+			this.handler.handleRequest(this.request, this.response);
+			assertThat(this.response.getStatus()).isEqualTo(404);
+			assertThat(this.response.getContentAsString()).doesNotContain("secret");
+		}
+	}
+
+	@Test
+	void servesResourceWithEncodedNonAsciiPath(@TempDir Path tempDir) throws Exception {
+		Path location = Files.createDirectories(tempDir.resolve("static"));
+		Files.write(location.resolve(" śpřìńġ.txt"), "spring".getBytes(StandardCharsets.UTF_8));
+
+		this.handler.setLocations(Collections.singletonList(new FileSystemResource(location.toString() + "/")));
+		this.handler.afterPropertiesSet();
+
+		for (String path : Arrays.asList(
+				"%20śpřìńġ.txt",
+				"%20%C5%9Bp%C5%99%C3%AC%C5%84%C4%A1.txt")) {
+			this.request = new MockHttpServletRequest(new TestServletContext(), "GET", "/resources/" + path);
+			ServletRequestPathUtils.parseAndCache(this.request);
+			this.request.setAttribute(HandlerMapping.PATH_WITHIN_HANDLER_MAPPING_ATTRIBUTE, path);
+			this.response = new MockHttpServletResponse();
+			this.handler.handleRequest(this.request, this.response);
+			assertThat(this.response.getStatus()).isEqualTo(200);
+			assertThat(this.response.getContentAsString()).isEqualTo("spring");
+		}
 	}
 
 	@ParameterizedTest  // gh-33689
